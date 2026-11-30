@@ -23,12 +23,18 @@ def carregar_imagem_base64(rel_path: str) -> str:
     return f"data:{mime_type};base64,{encoded}"
 
 
+def formatar_moeda(valor: float, moeda: str) -> str:
+    if moeda == "USD":
+        return f"US$ {valor:.2f}"
+    return f"R$ {valor:.2f}"
+
+
 # 1. Configurações da Página
 LOGO_SIDEBAR_PATH = BASE_DIR / "Icone" / "EquityDash Logo.png"
 LOGO_HEADER_B64 = carregar_imagem_base64("Icone/EquityDash Horizontal.png")
 
 st.set_page_config(
-    page_title="EquityDash Ultra v7.18",
+    page_title="EquityDash Ultra v7.19",
     page_icon=str(LOGO_SIDEBAR_PATH) if LOGO_SIDEBAR_PATH.exists() else "📈",
     layout="wide",
 )
@@ -289,13 +295,13 @@ if LOGO_HEADER_B64:
 else:
     st.markdown('<div class="main-header"><h2 style="color:white; margin:0;">EquityDash</h2></div>', unsafe_allow_html=True)
 
-# 2. Ativos Configurados
+# 2. Ativos Configurados (CXSE3.SA removido; NU adicionado na NYSE em USD)
 acoes_config = {
-    "AXIA3.SA": {"cor": "#3bb54a", "logo_path": "LOGOS/AXIA.jpeg"},
-    "CPLE3.SA": {"cor": "#2d3e50", "logo_path": "LOGOS/COPEL.png"},
-    "CXSE3.SA": {"cor": "#005ca9", "logo_path": "LOGOS/Caixa.png"},
-    "ITSA4.SA": {"cor": "#ec7000", "logo_path": "LOGOS/Itausa.png"},
-    "PSSA3.SA": {"cor": "#0047bb", "logo_path": "LOGOS/porto-seguro.png"},
+    "AXIA3.SA": {"cor": "#3bb54a", "logo_path": "LOGOS/AXIA.jpeg", "moeda": "BRL"},
+    "CPLE3.SA": {"cor": "#2d3e50", "logo_path": "LOGOS/COPEL.png", "moeda": "BRL"},
+    "ITSA4.SA": {"cor": "#ec7000", "logo_path": "LOGOS/Itausa.png", "moeda": "BRL"},
+    "PSSA3.SA": {"cor": "#0047bb", "logo_path": "LOGOS/porto-seguro.png", "moeda": "BRL"},
+    "NU": {"cor": "#820AD1", "logo_path": "LOGOS/NU.png", "moeda": "USD"},
 }
 
 for ticker, conf in acoes_config.items():
@@ -375,6 +381,7 @@ cols = st.columns(len(acoes_config))
 for i, ticker in enumerate(acoes_config.keys()):
     conf = acoes_config[ticker]
     dados = market_data[ticker]
+    moeda = conf.get("moeda", "BRL")
 
     price = dados["p"]
     lpa = dados["lpa"]
@@ -391,17 +398,24 @@ for i, ticker in enumerate(acoes_config.keys()):
         t_bazin = (div_pagos / yield_alvo_br) if (yield_alvo_br > 0 and div_pagos > 0) else 0
         t_graham = math.sqrt(max(0, 22.5 * lpa * vpa)) if (lpa > 0 and vpa > 0) else 0
 
-        peso_b = 0.8 if ticker in ["CXSE3.SA", "PSSA3.SA", "CPLE3.SA", "AXIA3.SA"] else 0.5
+        peso_b = 0.8 if ticker in ["PSSA3.SA", "CPLE3.SA", "AXIA3.SA"] else 0.5
 
         if t_bazin > 0 and t_graham > 0:
             teto = (t_bazin * peso_b) + (t_graham * (1 - peso_b))
         elif t_bazin > 0:
             teto = t_bazin
-        else:
+        elif t_graham > 0:
             teto = t_graham
+        else:
+            teto = 0
 
         margem = ((teto - price) / teto) * 100 if teto > 0 else 0
-        badge_html = f'<span class="badge-buy">{margem:.1f}%</span>' if margem > 0 else f'<span class="badge-wait">{margem:.1f}%</span>'
+        if teto <= 0:
+            badge_html = '<span class="badge-wait">Sem Teto</span>'
+        elif margem > 0:
+            badge_html = f'<span class="badge-buy">{margem:.1f}%</span>'
+        else:
+            badge_html = f'<span class="badge-wait">{margem:.1f}%</span>'
 
         ey_real = (lpa / price) * 100 if lpa > 0 and price > 0 else 0
         spread_ntnb = ey_real - taxa_ntnb
@@ -411,32 +425,40 @@ for i, ticker in enumerate(acoes_config.keys()):
         pl = price / lpa if lpa > 0 else 0
         pvp = price / vpa if vpa > 0 else 0
 
+        sub_label = f"{ticker} • NYSE" if moeda == "USD" else ticker
+        ey_label = "Earnings Yield (USD)" if moeda == "USD" else "IPCA +"
+        spread_line = (
+            '<div style="color: #475569 !important; font-size: 9px; font-weight: 600; margin-top: 1px;">Cotação em dólar (NYSE)</div>'
+            if moeda == "USD"
+            else f'<div style="color: {cor_spread} !important; font-size: 9px; font-weight: 600; margin-top: 1px;">{sinal_spread}{spread_ntnb:.2f}% vs NTN-B</div>'
+        )
+
         card_html = f"""<div class="card-equity">
 <div>
 {logo_html}
-<div class="label-text" style="margin-top:4px;">{ticker}</div>
-<div class="stock-price">R$ {price:.2f}</div>
+<div class="label-text" style="margin-top:4px;">{sub_label}</div>
+<div class="stock-price">{formatar_moeda(price, moeda)}</div>
 {badge_html}
 </div>
 <div>
 <div class="box-valuation">
-<span style="color:#1e293b;">Bazin: <b style="color:#0f172a;">R$ {t_bazin:.2f}</b></span><br>
-<span style="color:#1e293b;">Graham: <b style="color:#0f172a;">R$ {t_graham:.2f}</b></span><br>
-<span style="color:#1e293b;">Teto: <b style="color:#1e3a8a;">R$ {teto:.2f}</b></span>
+<span style="color:#1e293b;">Bazin: <b style="color:#0f172a;">{formatar_moeda(t_bazin, moeda)}</b></span><br>
+<span style="color:#1e293b;">Graham: <b style="color:#0f172a;">{formatar_moeda(t_graham, moeda)}</b></span><br>
+<span style="color:#1e293b;">Teto: <b style="color:#1e3a8a;">{formatar_moeda(teto, moeda)}</b></span>
 </div>
 <div class="box-base">
 <div style="font-weight:700; color:#334155 !important; margin-bottom:2px; border-bottom:1px solid #e2e8f0; padding-bottom:1px;">📋 Métricas Base</div>
 <div class="grid-base">
-<div>LPA: <b style="color:#0f172a;">R$ {lpa:.2f}</b></div>
-<div>VPA: <b style="color:#0f172a;">R$ {vpa:.2f}</b></div>
-<div>Prov 12M: <b style="color:#0f172a;">R$ {div_pagos:.2f}</b></div>
+<div>LPA: <b style="color:#0f172a;">{formatar_moeda(lpa, moeda)}</b></div>
+<div>VPA: <b style="color:#0f172a;">{formatar_moeda(vpa, moeda)}</b></div>
+<div>Prov 12M: <b style="color:#0f172a;">{formatar_moeda(div_pagos, moeda)}</b></div>
 <div>P/L: <b style="color:#0f172a;">{pl:.1f}x</b> | P/VP: <b style="color:#0f172a;">{pvp:.2f}x</b></div>
 </div>
 </div>
 <div class="box-ipca">
 <div style="color: #0369a1 !important; font-weight: 700; margin-bottom: 1px;">📊 Retorno Implícito</div>
-<div style="font-size: 10.5px; font-weight: 700; color: #0f172a !important;">IPCA + {ey_real:.2f}%</div>
-<div style="color: {cor_spread} !important; font-size: 9px; font-weight: 600; margin-top: 1px;">{sinal_spread}{spread_ntnb:.2f}% vs NTN-B</div>
+<div style="font-size: 10.5px; font-weight: 700; color: #0f172a !important;">{ey_label} {ey_real:.2f}%</div>
+{spread_line}
 </div>
 </div>
 </div>"""
@@ -446,7 +468,7 @@ for i, ticker in enumerate(acoes_config.keys()):
 <div>
 {logo_html}
 <div class="label-text" style="margin-top:4px;">{ticker}</div>
-<div class="stock-price">R$ {price:.2f}</div>
+<div class="stock-price">{formatar_moeda(price, moeda)}</div>
 <span class="badge-error">Sem Dados</span>
 </div>
 <div>
