@@ -1,146 +1,150 @@
-import os
-import streamlit as st
-
-st.write("Pasta atual (cwd):", os.getcwd())
-st.write("Arquivos na raiz:", os.listdir("."))
-st.write("Existe Icone?", os.path.exists("Icone"), "| Arquivos:", os.listdir("Icone") if os.path.exists("Icone") else "não achou")
-st.write("Existe LOGOS?", os.path.exists("LOGOS"), "| Arquivos:", os.listdir("LOGOS") if os.path.exists("LOGOS") else "não achou")
+from pathlib import Path
+import base64
+import math
+import mimetypes
+import pandas as pd
 import streamlit as st
 import yfinance as yf
-import pandas as pd
-import math
-import base64
-import mimetypes
-import os
 
-# Helper para converter imagens locais em Data URI Base64 para usar em <img src="...">
+BASE_DIR = Path(__file__).resolve().parent
+
+
 @st.cache_data(show_spinner=False)
-def carregar_imagem_base64(caminho_relativo):
-    if not caminho_relativo or not os.path.exists(caminho_relativo):
+def carregar_imagem_base64(rel_path: str) -> str:
+    caminho = BASE_DIR / rel_path
+    if not caminho.exists():
         return ""
-    mime_type, _ = mimetypes.guess_type(caminho_relativo)
+    mime_type, _ = mimetypes.guess_type(str(caminho))
     if not mime_type:
-        ext = os.path.splitext(caminho_relativo)[1].lower()
+        ext = caminho.suffix.lower()
         mime_type = "image/jpeg" if ext in [".jpg", ".jpeg"] else "image/png"
-    with open(caminho_relativo, "rb") as f:
-        encoded = base64.b64encode(f.read()).decode("utf-8")
+    encoded = base64.b64encode(caminho.read_bytes()).decode("utf-8")
     return f"data:{mime_type};base64,{encoded}"
 
-# 1. Configurações da Página (caminhos dentro do repositório Equity-Dash)
-LOGO_SIDEBAR = "Icone/EquityDash Logo.png"
-LOGO_HEADER_PATH = "Icone/EquityDash Horizontal.png"
-LOGO_HEADER_B64 = carregar_imagem_base64(LOGO_HEADER_PATH)
+
+# 1. Configurações da Página
+LOGO_SIDEBAR_PATH = BASE_DIR / "Icone" / "EquityDash Logo.png"
+LOGO_HEADER_B64 = carregar_imagem_base64("Icone/EquityDash Horizontal.png")
 
 st.set_page_config(
     page_title="EquityDash Ultra v7.18",
-    page_icon=LOGO_SIDEBAR if os.path.exists(LOGO_SIDEBAR) else "📈",
-    layout="wide"
+    page_icon=str(LOGO_SIDEBAR_PATH) if LOGO_SIDEBAR_PATH.exists() else "📈",
+    layout="wide",
 )
 
 # --- CSS Equilibrado e Profissional ---
-st.markdown(f"""
+st.markdown(
+    """
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
-    html, body, [class*="css"] {{ font-family: 'Inter', sans-serif; background-color: #f8f9fa; }}
-    .main-header {{ background-color: #20B2AA; padding: 15px; border-radius: 12px; text-align: center; margin-bottom: 20px; }}
-    .header-logo {{ width: 100%; max-width: 450px; height: auto; display: block; margin: 0 auto; }}
-    
-    /* Cartão compacto, limpo e bem proportionado */
-    .card-equity {{ background: white; padding: 12px; border-radius: 16px; border: 1px solid #eef2f6; box-shadow: 0 4px 10px rgba(0,0,0,0.02); text-align: center; display: flex; flex-direction: column; justify-content: space-between; height: 390px; }}
-    
-    .badge-buy {{ background-color: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }}
-    .badge-wait {{ background-color: #fef3c7; color: #92400e; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }}
-    .badge-error {{ background-color: #fee2e2; color: #991b1b; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }}
-    .label-text {{ color: #64748b; font-size: 9px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }}
-    
-    /* Box IPCA */
-    .box-ipca {{ background: #f0f9ff; border-left: 3px solid #0284c7; padding: 5px 6px; border-radius: 6px; margin-top: 5px; font-size: 10px; text-align: left; }}
-    
-    /* Box Métricas Base */
-    .box-base {{ background: #f8fafc; border: 1px solid #e2e8f0; padding: 5px 6px; border-radius: 6px; margin-top: 5px; font-size: 9.5px; text-align: left; }}
-    .grid-base {{ display: grid; grid-template-columns: 1fr 1fr; gap: 3px; color: #475569; }}
-    </style>
-    """, unsafe_allow_html=True)
+    html, body, [class*="css"] { font-family: 'Inter', sans-serif; background-color: #f8f9fa; }
+    .main-header { background-color: #20B2AA; padding: 15px; border-radius: 12px; text-align: center; margin-bottom: 20px; }
+    .header-logo { width: 100%; max-width: 450px; height: auto; display: block; margin: 0 auto; }
 
-if os.path.exists(LOGO_SIDEBAR):
-    st.sidebar.image(LOGO_SIDEBAR, use_container_width=True)
+    /* Cartão compacto, limpo e bem proporcionado */
+    .card-equity { background: white; padding: 12px; border-radius: 16px; border: 1px solid #eef2f6; box-shadow: 0 4px 10px rgba(0,0,0,0.02); text-align: center; display: flex; flex-direction: column; justify-content: space-between; height: 390px; }
+
+    .badge-buy { background-color: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }
+    .badge-wait { background-color: #fef3c7; color: #92400e; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }
+    .badge-error { background-color: #fee2e2; color: #991b1b; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }
+    .label-text { color: #64748b; font-size: 9px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+
+    /* Box IPCA */
+    .box-ipca { background: #f0f9ff; border-left: 3px solid #0284c7; padding: 5px 6px; border-radius: 6px; margin-top: 5px; font-size: 10px; text-align: left; }
+
+    /* Box Métricas Base */
+    .box-base { background: #f8fafc; border: 1px solid #e2e8f0; padding: 5px 6px; border-radius: 6px; margin-top: 5px; font-size: 9.5px; text-align: left; }
+    .grid-base { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; color: #475569; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+if LOGO_SIDEBAR_PATH.exists():
+    st.sidebar.image(str(LOGO_SIDEBAR_PATH), use_container_width=True)
 
 if LOGO_HEADER_B64:
     st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER_B64}" class="header-logo"></div>', unsafe_allow_html=True)
 else:
     st.markdown('<div class="main-header"><h2 style="color:white; margin:0;">EquityDash</h2></div>', unsafe_allow_html=True)
 
-# 2. Ativos Configurados (logos na subpasta LOGOS/ dentro de Equity-Dash)
+# 2. Ativos Configurados
 acoes_config = {
-    'AXIA3.SA': {'cor': '#3bb54a', 'logo_path': "LOGOS/AXIA.jpeg"},
-    'CPLE3.SA': {'cor': '#2d3e50', 'logo_path': "LOGOS/COPEL.png"},
-    'CXSE3.SA': {'cor': '#005ca9', 'logo_path': "LOGOS/Caixa.png"},
-    'ITSA4.SA': {'cor': '#ec7000', 'logo_path': "LOGOS/Itausa.png"},
-    'PSSA3.SA': {'cor': '#0047bb', 'logo_path': "LOGOS/porto-seguro.png"},
+    "AXIA3.SA": {"cor": "#3bb54a", "logo_path": "LOGOS/AXIA.jpeg"},
+    "CPLE3.SA": {"cor": "#2d3e50", "logo_path": "LOGOS/COPEL.png"},
+    "CXSE3.SA": {"cor": "#005ca9", "logo_path": "LOGOS/Caixa.png"},
+    "ITSA4.SA": {"cor": "#ec7000", "logo_path": "LOGOS/Itausa.png"},
+    "PSSA3.SA": {"cor": "#0047bb", "logo_path": "LOGOS/porto-seguro.png"},
 }
 
 for ticker, conf in acoes_config.items():
-    conf['logo_b64'] = carregar_imagem_base64(conf['logo_path'])
+    conf["logo_b64"] = carregar_imagem_base64(conf["logo_path"])
 
 # 3. Sidebar
 st.sidebar.title("⚙️ Parâmetros de Valuation")
-yield_valor_br = st.sidebar.select_slider("Yield Alvo BR (Bazin) %", options=[round(x*0.1, 1) for x in range(60, 125, 5)], value=6.0)
+yield_valor_br = st.sidebar.select_slider(
+    "Yield Alvo BR (Bazin) %",
+    options=[round(x * 0.1, 1) for x in range(60, 125, 5)],
+    value=6.0,
+)
 yield_alvo_br = yield_valor_br / 100
 
 st.sidebar.markdown("---")
 st.sidebar.title("🏛️ Renda Fixa (Benchmark)")
 taxa_ntnb = st.sidebar.number_input("Tesouro IPCA+ 10 Anos (%)", min_value=0.0, max_value=15.0, value=6.20, step=0.1)
 
+
 # 4. Engine de Dados Inteligente com Fallback Robusto
 @st.cache_data(ttl=600)
 def get_live_data():
     tickers = list(acoes_config.keys())
     results = {}
-    um_ano_atras = pd.Timestamp.now(tz='UTC') - pd.DateOffset(years=1)
+    um_ano_atras = pd.Timestamp.now(tz="UTC") - pd.DateOffset(years=1)
 
     for t in tickers:
         preco, lpa, vpa, divs_12m = 0, 0, 0, 0
         try:
             tk = yf.Ticker(t)
-            
+
             hist = tk.history(period="5d")
             if not hist.empty:
-                preco = hist['Close'].iloc[-1]
-            
+                preco = hist["Close"].iloc[-1]
+
             divs = tk.dividends
             if not divs.empty:
                 divs.index = pd.to_datetime(divs.index, utc=True)
                 divs_12m = divs[divs.index >= um_ano_atras].sum()
-                
+
             info = tk.info
-            lpa = info.get('trailingEps') or info.get('epsTrailingTwelveMonths') or info.get('forwardEps') or 0
-            vpa = info.get('bookValue') or 0
-            
+            lpa = info.get("trailingEps") or info.get("epsTrailingTwelveMonths") or info.get("forwardEps") or 0
+            vpa = info.get("bookValue") or 0
+
             if lpa == 0 and preco > 0:
-                pe = info.get('trailingPE') or info.get('forwardPE')
+                pe = info.get("trailingPE") or info.get("forwardPE")
                 if pe and pe > 0:
                     lpa = preco / pe
-                elif t == 'AXIA3.SA':
+                elif t == "AXIA3.SA":
                     lpa = 3.97
-                    
+
             if vpa == 0 and preco > 0:
-                pb = info.get('priceToBook')
+                pb = info.get("priceToBook")
                 if pb and pb > 0:
                     vpa = preco / pb
-                elif t == 'AXIA3.SA':
+                elif t == "AXIA3.SA":
                     vpa = 41.92
-                    
-            if divs_12m == 0 and t == 'AXIA3.SA':
+
+            if divs_12m == 0 and t == "AXIA3.SA":
                 divs_12m = 2.80
 
         except Exception as e:
             print(f"Erro ao buscar {t}: {e}")
-            if t == 'AXIA3.SA':
+            if t == "AXIA3.SA":
                 lpa, vpa, divs_12m = 3.97, 41.92, 2.80
-            
-        results[t] = {'p': preco, 'lpa': lpa, 'vpa': vpa, 'div_pagos': divs_12m}
-            
+
+        results[t] = {"p": preco, "lpa": lpa, "vpa": vpa, "div_pagos": divs_12m}
+
     return results
+
 
 market_data = get_live_data()
 
@@ -150,42 +154,42 @@ cols = st.columns(len(acoes_config))
 for i, ticker in enumerate(acoes_config.keys()):
     conf = acoes_config[ticker]
     dados = market_data[ticker]
-    
-    price = dados['p']
-    lpa = dados['lpa']
-    vpa = dados['vpa']
-    div_pagos = dados['div_pagos']
+
+    price = dados["p"]
+    lpa = dados["lpa"]
+    vpa = dados["vpa"]
+    div_pagos = dados["div_pagos"]
 
     logo_html = (
         f'<img src="{conf["logo_b64"]}" style="max-width:80px; height:30px; margin:auto; object-fit:contain;">'
         if conf.get("logo_b64")
         else f'<div style="font-weight:700; font-size:12px; color:{conf["cor"]}; height:30px; display:flex; align-items:center; justify-content:center;">{ticker.replace(".SA", "")}</div>'
     )
-    
+
     if price > 0 and (lpa > 0 or vpa > 0 or div_pagos > 0):
         t_bazin = (div_pagos / yield_alvo_br) if (yield_alvo_br > 0 and div_pagos > 0) else 0
         t_graham = math.sqrt(max(0, 22.5 * lpa * vpa)) if (lpa > 0 and vpa > 0) else 0
-        
-        peso_b = 0.8 if ticker in ['CXSE3.SA', 'PSSA3.SA', 'CPLE3.SA', 'AXIA3.SA'] else 0.5
-        
+
+        peso_b = 0.8 if ticker in ["CXSE3.SA", "PSSA3.SA", "CPLE3.SA", "AXIA3.SA"] else 0.5
+
         if t_bazin > 0 and t_graham > 0:
             teto = (t_bazin * peso_b) + (t_graham * (1 - peso_b))
         elif t_bazin > 0:
             teto = t_bazin
         else:
             teto = t_graham
-            
+
         margem = ((teto - price) / teto) * 100 if teto > 0 else 0
         badge_html = f'<span class="badge-buy">{margem:.1f}%</span>' if margem > 0 else f'<span class="badge-wait">{margem:.1f}%</span>'
-        
+
         ey_real = (lpa / price) * 100 if lpa > 0 and price > 0 else 0
         spread_ntnb = ey_real - taxa_ntnb
         cor_spread = "#15803d" if spread_ntnb >= 0 else "#b91c1c"
         sinal_spread = "+" if spread_ntnb >= 0 else ""
-        
+
         pl = price / lpa if lpa > 0 else 0
         pvp = price / vpa if vpa > 0 else 0
-        
+
         card_html = f"""<div class="card-equity">
 <div>
 {logo_html}
@@ -231,4 +235,4 @@ Teto: <b style="color:#1e3a8a">R$ {teto:.2f}</b>
 </div>"""
 
     with cols[i]:
-        st.markdown(card_html, unsafe_allow_html=True)
+        st.markdown(card_html, unsafe_allow_html=
