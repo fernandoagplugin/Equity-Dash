@@ -1,3 +1,10 @@
+import os
+import streamlit as st
+
+st.write("Pasta atual (cwd):", os.getcwd())
+st.write("Arquivos na raiz:", os.listdir("."))
+st.write("Existe Icone?", os.path.exists("Icone"), "| Arquivos:", os.listdir("Icone") if os.path.exists("Icone") else "não achou")
+st.write("Existe LOGOS?", os.path.exists("LOGOS"), "| Arquivos:", os.listdir("LOGOS") if os.path.exists("LOGOS") else "não achou")
 import streamlit as st
 import yfinance as yf
 import pandas as pd
