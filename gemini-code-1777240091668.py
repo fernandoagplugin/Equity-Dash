@@ -29,12 +29,36 @@ def formatar_moeda(valor: float, moeda: str) -> str:
     return f"R$ {valor:.2f}"
 
 
+def calcular_fcd_lpa(lpa_base: float, cresc_5a: float, ke: float, g_perp: float) -> float:
+    """
+    Calcula o valor intrínseco por ação via FCD em 2 estágios (5 anos de crescimento
+    com desaceleração linear até a perpetuidade, descontado pelo custo de capital próprio Ke).
+    """
+    if lpa_base <= 0 or ke <= g_perp:
+        return 0.0
+
+    valor_presente_fluxos = 0.0
+    lpa_proj = lpa_base
+
+    for ano in range(1, 6):
+        fator_passo = (ano - 1) / 5.0
+        taxa_ano = cresc_5a * (1 - fator_passo) + g_perp * fator_passo
+        lpa_proj = lpa_proj * (1 + taxa_ano)
+        valor_presente_fluxos += lpa_proj / ((1 + ke) ** ano)
+
+    lpa_ano_6 = lpa_proj * (1 + g_perp)
+    valor_terminal = lpa_ano_6 / (ke - g_perp)
+    vp_terminal = valor_terminal / ((1 + ke) ** 5)
+
+    return valor_presente_fluxos + vp_terminal
+
+
 # 1. Configurações da Página
 LOGO_SIDEBAR_PATH = BASE_DIR / "Icone" / "EquityDash Logo.png"
 LOGO_HEADER_B64 = carregar_imagem_base64("Icone/EquityDash Horizontal.png")
 
 st.set_page_config(
-    page_title="EquityDash Ultra v7.20",
+    page_title="EquityDash Ultra v7.22",
     page_icon=str(LOGO_SIDEBAR_PATH) if LOGO_SIDEBAR_PATH.exists() else "📈",
     layout="wide",
 )
@@ -308,20 +332,26 @@ for ticker, conf in acoes_config.items():
     conf["logo_b64"] = carregar_imagem_base64(conf["logo_path"])
 
 # 3. Sidebar
-st.sidebar.title("⚙️ Parâmetros de Valuation")
+st.sidebar.title("⚙️ Parâmetros BR (Bazin)")
 yield_valor_br = st.sidebar.select_slider(
-    "Yield Alvo BR (Bazin) %",
+    "Yield Alvo BR %",
     options=[round(x * 0.1, 1) for x in range(60, 125, 5)],
     value=6.0,
 )
 yield_alvo_br = yield_valor_br / 100
 
 st.sidebar.markdown("---")
+st.sidebar.title("🇺🇸 Parâmetros FCD (NU)")
+cresc_fcd_pct = st.sidebar.slider("Crescimento LPA Inicial (% a.a.)", min_value=8.0, max_value=30.0, value=18.0, step=1.0)
+ke_fcd_pct = st.sidebar.slider("Taxa de Desconto USD (% a.a.)", min_value=8.0, max_value=16.0, value=11.5, step=0.5)
+g_perp_pct = st.sidebar.slider("Perpetuidade USD (% a.a.)", min_value=2.0, max_value=5.0, value=3.5, step=0.5)
+
+st.sidebar.markdown("---")
 st.sidebar.title("🏛️ Renda Fixa (Benchmark)")
 taxa_ntnb = st.sidebar.number_input("Tesouro IPCA+ 10 Anos (%)", min_value=0.0, max_value=15.0, value=6.20, step=0.1)
 
 
-# 4. Engine de Dados Inteligente com Sanidade de Escala (corrige distorções de VPA/LPA no Yahoo BR)
+# 4. Engine de Dados Inteligente com Sanidade de Escala
 @st.cache_data(ttl=600)
 def get_live_data():
     tickers = list(acoes_config.keys())
@@ -344,27 +374,26 @@ def get_live_data():
 
             info = tk.info or {}
 
-            # 1) Deriva LPA prioritariamente pelo P/L (evita erro de escala/desdobramento do Yahoo)
+            # 1) Deriva LPA prioritariamente pelo P/L quando plausível
             pe = info.get("trailingPE") or info.get("forwardPE")
             raw_lpa = info.get("trailingEps") or info.get("epsTrailingTwelveMonths") or info.get("forwardEps") or 0
             if preco > 0 and pe and 0 < float(pe) < 150:
                 lpa = preco / float(pe)
             elif raw_lpa and float(raw_lpa) > 0:
-                # Trava de sanidade: P/L implícito precisa estar entre 1x e 150x
                 if preco <= 0 or (1.0 <= (preco / float(raw_lpa)) <= 150.0):
                     lpa = float(raw_lpa)
 
-            # 2) Deriva VPA prioritariamente pelo P/VP (corrige bug clássico do Yahoo em PSSA3/seguradoras)
+            # 2) Deriva VPA prioritariamente pelo P/VP quando plausível, com trava contra escala errada
             pb = info.get("priceToBook")
             raw_vpa = info.get("bookValue") or 0
-            if preco > 0 and pb and 0.1 < float(pb) < 30:
+            if preco > 0 and pb and 0.1 < float(pb) < 25:
                 vpa = preco / float(pb)
             elif raw_vpa and float(raw_vpa) > 0:
-                # Trava de sanidade: P/VP implícito precisa estar entre 0.1x e 30x
-                if preco <= 0 or (0.1 <= (preco / float(raw_vpa)) <= 30.0):
+                # Se raw_vpa for absurdamente maior que o preço (ex.: patrimônio total ou erro de escala), ignora
+                if preco <= 0 or (0.1 <= (preco / float(raw_vpa)) <= 25.0):
                     vpa = float(raw_vpa)
 
-            # Fallbacks específicos para AXIA3.SA
+            # Fallbacks específicos para evitar distorção do Yahoo Finance em ativos BR
             if t == "AXIA3.SA":
                 if lpa == 0:
                     lpa = 3.97
@@ -373,10 +402,17 @@ def get_live_data():
                 if divs_12m == 0:
                     divs_12m = 2.80
 
+            elif t == "PSSA3.SA":
+                if preco > 0 and (vpa <= 0 or vpa > preco * 3):
+                    # VPA de referência coerente caso o Yahoo envie valor sem ajuste de escala
+                    vpa = 22.50
+
         except Exception as e:
             print(f"Erro ao buscar {t}: {e}")
             if t == "AXIA3.SA":
                 lpa, vpa, divs_12m = 3.97, 41.92, 2.80
+            elif t == "PSSA3.SA" and preco > 0:
+                vpa = 22.50
 
         results[t] = {"p": preco, "lpa": lpa, "vpa": vpa, "div_pagos": divs_12m}
 
@@ -406,105 +442,11 @@ for i, ticker in enumerate(acoes_config.keys()):
     )
 
     if price > 0 and (lpa > 0 or vpa > 0 or div_pagos > 0):
-        t_bazin = (div_pagos / yield_alvo_br) if (tipo_ativo == "dividendo" and yield_alvo_br > 0 and div_pagos > 0) else 0
         t_graham = math.sqrt(max(0, 22.5 * lpa * vpa)) if (lpa > 0 and vpa > 0) else 0
 
-        peso_b = 0.8 if ticker in ["PSSA3.SA", "CPLE3.SA", "AXIA3.SA"] else 0.5
-
         if tipo_ativo == "growth":
-            teto = t_graham
-        elif t_bazin > 0 and t_graham > 0:
-            teto = (t_bazin * peso_b) + (t_graham * (1 - peso_b))
-        elif t_bazin > 0:
-            teto = t_bazin
-        elif t_graham > 0:
-            teto = t_graham
-        else:
-            teto = 0
-
-        margem = ((teto - price) / teto) * 100 if teto > 0 else 0
-        if teto <= 0:
-            badge_html = '<span class="badge-wait">Sem Teto</span>'
-        elif margem > 0:
-            badge_html = f'<span class="badge-buy">{margem:.1f}%</span>'
-        else:
-            badge_html = f'<span class="badge-wait">{margem:.1f}%</span>'
-
-        ey_real = (lpa / price) * 100 if lpa > 0 and price > 0 else 0
-        spread_ntnb = ey_real - taxa_ntnb
-        cor_spread = "#15803d" if spread_ntnb >= 0 else "#b91c1c"
-        sinal_spread = "+" if spread_ntnb >= 0 else ""
-
-        pl = price / lpa if lpa > 0 else 0
-        pvp = price / vpa if vpa > 0 else 0
-
-        sub_label = f"{ticker} • NYSE" if moeda == "USD" else ticker
-        bazin_display = (
-            '<span style="color:#64748b; font-style:italic;">N/A (Growth)</span>'
-            if tipo_ativo == "growth"
-            else f'<b style="color:#0f172a;">{formatar_moeda(t_bazin, moeda)}</b>'
-        )
-        graham_display = (
-            f'<b style="color:#0f172a;">{formatar_moeda(t_graham, moeda)}</b>'
-            if t_graham > 0
-            else '<span style="color:#64748b;">N/D</span>'
-        )
-        teto_display = (
-            f'<b style="color:#1e3a8a;">{formatar_moeda(teto, moeda)}</b>'
-            if teto > 0
-            else '<span style="color:#64748b;">N/D</span>'
-        )
-
-        ey_label = "Earnings Yield (USD)" if moeda == "USD" else "IPCA +"
-        spread_line = (
-            '<div style="color: #475569 !important; font-size: 9px; font-weight: 600; margin-top: 1px;">Ativo Growth • Cotação NYSE</div>'
-            if moeda == "USD"
-            else f'<div style="color: {cor_spread} !important; font-size: 9px; font-weight: 600; margin-top: 1px;">{sinal_spread}{spread_ntnb:.2f}% vs NTN-B</div>'
-        )
-
-        card_html = f"""<div class="card-equity">
-<div>
-{logo_html}
-<div class="label-text" style="margin-top:4px;">{sub_label}</div>
-<div class="stock-price">{formatar_moeda(price, moeda)}</div>
-{badge_html}
-</div>
-<div>
-<div class="box-valuation">
-<span style="color:#1e293b;">Bazin: {bazin_display}</span><br>
-<span style="color:#1e293b;">Graham: {graham_display}</span><br>
-<span style="color:#1e293b;">Teto: {teto_display}</span>
-</div>
-<div class="box-base">
-<div style="font-weight:700; color:#334155 !important; margin-bottom:2px; border-bottom:1px solid #e2e8f0; padding-bottom:1px;">📋 Métricas Base</div>
-<div class="grid-base">
-<div>LPA: <b style="color:#0f172a;">{formatar_moeda(lpa, moeda)}</b></div>
-<div>VPA: <b style="color:#0f172a;">{formatar_moeda(vpa, moeda)}</b></div>
-<div>Prov 12M: <b style="color:#0f172a;">{formatar_moeda(div_pagos, moeda)}</b></div>
-<div>P/L: <b style="color:#0f172a;">{pl:.1f}x</b> | P/VP: <b style="color:#0f172a;">{pvp:.2f}x</b></div>
-</div>
-</div>
-<div class="box-ipca">
-<div style="color: #0369a1 !important; font-weight: 700; margin-bottom: 1px;">📊 Retorno Implícito</div>
-<div style="font-size: 10.5px; font-weight: 700; color: #0f172a !important;">{ey_label} {ey_real:.2f}%</div>
-{spread_line}
-</div>
-</div>
-</div>"""
-
-    else:
-        card_html = f"""<div class="card-equity">
-<div>
-{logo_html}
-<div class="label-text" style="margin-top:4px;">{ticker}</div>
-<div class="stock-price">{formatar_moeda(price, moeda)}</div>
-<span class="badge-error">Sem Dados</span>
-</div>
-<div>
-<div class="box-base" style="color:#475569 !important;">Aguardando dados...</div>
-<div class="box-ipca" style="color:#475569 !important;">Aguardando preço...</div>
-</div>
-</div>"""
-
-    with cols[i]:
-        st.markdown(card_html, unsafe_allow_html=True)
+            t_fcd = calcular_fcd_lpa(
+                lpa_base=lpa,
+                cresc_5a=cresc_fcd_pct / 100.0,
+                ke=ke_fcd_pct / 100.0,
+                g_perp=g_perp_pct / 100.0,
