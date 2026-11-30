@@ -34,7 +34,7 @@ LOGO_SIDEBAR_PATH = BASE_DIR / "Icone" / "EquityDash Logo.png"
 LOGO_HEADER_B64 = carregar_imagem_base64("Icone/EquityDash Horizontal.png")
 
 st.set_page_config(
-    page_title="EquityDash Ultra v7.19",
+    page_title="EquityDash Ultra v7.20",
     page_icon=str(LOGO_SIDEBAR_PATH) if LOGO_SIDEBAR_PATH.exists() else "📈",
     layout="wide",
 )
@@ -295,13 +295,13 @@ if LOGO_HEADER_B64:
 else:
     st.markdown('<div class="main-header"><h2 style="color:white; margin:0;">EquityDash</h2></div>', unsafe_allow_html=True)
 
-# 2. Ativos Configurados (CXSE3.SA removido; NU adicionado na NYSE em USD)
+# 2. Ativos Configurados
 acoes_config = {
-    "AXIA3.SA": {"cor": "#3bb54a", "logo_path": "LOGOS/AXIA.jpeg", "moeda": "BRL"},
-    "CPLE3.SA": {"cor": "#2d3e50", "logo_path": "LOGOS/COPEL.png", "moeda": "BRL"},
-    "ITSA4.SA": {"cor": "#ec7000", "logo_path": "LOGOS/Itausa.png", "moeda": "BRL"},
-    "PSSA3.SA": {"cor": "#0047bb", "logo_path": "LOGOS/porto-seguro.png", "moeda": "BRL"},
-    "NU": {"cor": "#820AD1", "logo_path": "LOGOS/NU.png", "moeda": "USD"},
+    "AXIA3.SA": {"cor": "#3bb54a", "logo_path": "LOGOS/AXIA.jpeg", "moeda": "BRL", "tipo": "dividendo"},
+    "CPLE3.SA": {"cor": "#2d3e50", "logo_path": "LOGOS/COPEL.png", "moeda": "BRL", "tipo": "dividendo"},
+    "ITSA4.SA": {"cor": "#ec7000", "logo_path": "LOGOS/Itausa.png", "moeda": "BRL", "tipo": "dividendo"},
+    "PSSA3.SA": {"cor": "#0047bb", "logo_path": "LOGOS/porto-seguro.png", "moeda": "BRL", "tipo": "dividendo"},
+    "NU": {"cor": "#820AD1", "logo_path": "LOGOS/NU.png", "moeda": "USD", "tipo": "growth"},
 }
 
 for ticker, conf in acoes_config.items():
@@ -321,7 +321,7 @@ st.sidebar.title("🏛️ Renda Fixa (Benchmark)")
 taxa_ntnb = st.sidebar.number_input("Tesouro IPCA+ 10 Anos (%)", min_value=0.0, max_value=15.0, value=6.20, step=0.1)
 
 
-# 4. Engine de Dados Inteligente com Fallback Robusto
+# 4. Engine de Dados Inteligente com Sanidade de Escala (corrige distorções de VPA/LPA no Yahoo BR)
 @st.cache_data(ttl=600)
 def get_live_data():
     tickers = list(acoes_config.keys())
@@ -329,39 +329,49 @@ def get_live_data():
     um_ano_atras = pd.Timestamp.now(tz="UTC") - pd.DateOffset(years=1)
 
     for t in tickers:
-        preco, lpa, vpa, divs_12m = 0, 0, 0, 0
+        preco, lpa, vpa, divs_12m = 0.0, 0.0, 0.0, 0.0
         try:
             tk = yf.Ticker(t)
 
             hist = tk.history(period="5d")
             if not hist.empty:
-                preco = hist["Close"].iloc[-1]
+                preco = float(hist["Close"].iloc[-1])
 
             divs = tk.dividends
             if not divs.empty:
                 divs.index = pd.to_datetime(divs.index, utc=True)
-                divs_12m = divs[divs.index >= um_ano_atras].sum()
+                divs_12m = float(divs[divs.index >= um_ano_atras].sum())
 
-            info = tk.info
-            lpa = info.get("trailingEps") or info.get("epsTrailingTwelveMonths") or info.get("forwardEps") or 0
-            vpa = info.get("bookValue") or 0
+            info = tk.info or {}
 
-            if lpa == 0 and preco > 0:
-                pe = info.get("trailingPE") or info.get("forwardPE")
-                if pe and pe > 0:
-                    lpa = preco / pe
-                elif t == "AXIA3.SA":
+            # 1) Deriva LPA prioritariamente pelo P/L (evita erro de escala/desdobramento do Yahoo)
+            pe = info.get("trailingPE") or info.get("forwardPE")
+            raw_lpa = info.get("trailingEps") or info.get("epsTrailingTwelveMonths") or info.get("forwardEps") or 0
+            if preco > 0 and pe and 0 < float(pe) < 150:
+                lpa = preco / float(pe)
+            elif raw_lpa and float(raw_lpa) > 0:
+                # Trava de sanidade: P/L implícito precisa estar entre 1x e 150x
+                if preco <= 0 or (1.0 <= (preco / float(raw_lpa)) <= 150.0):
+                    lpa = float(raw_lpa)
+
+            # 2) Deriva VPA prioritariamente pelo P/VP (corrige bug clássico do Yahoo em PSSA3/seguradoras)
+            pb = info.get("priceToBook")
+            raw_vpa = info.get("bookValue") or 0
+            if preco > 0 and pb and 0.1 < float(pb) < 30:
+                vpa = preco / float(pb)
+            elif raw_vpa and float(raw_vpa) > 0:
+                # Trava de sanidade: P/VP implícito precisa estar entre 0.1x e 30x
+                if preco <= 0 or (0.1 <= (preco / float(raw_vpa)) <= 30.0):
+                    vpa = float(raw_vpa)
+
+            # Fallbacks específicos para AXIA3.SA
+            if t == "AXIA3.SA":
+                if lpa == 0:
                     lpa = 3.97
-
-            if vpa == 0 and preco > 0:
-                pb = info.get("priceToBook")
-                if pb and pb > 0:
-                    vpa = preco / pb
-                elif t == "AXIA3.SA":
+                if vpa == 0:
                     vpa = 41.92
-
-            if divs_12m == 0 and t == "AXIA3.SA":
-                divs_12m = 2.80
+                if divs_12m == 0:
+                    divs_12m = 2.80
 
         except Exception as e:
             print(f"Erro ao buscar {t}: {e}")
@@ -382,6 +392,7 @@ for i, ticker in enumerate(acoes_config.keys()):
     conf = acoes_config[ticker]
     dados = market_data[ticker]
     moeda = conf.get("moeda", "BRL")
+    tipo_ativo = conf.get("tipo", "dividendo")
 
     price = dados["p"]
     lpa = dados["lpa"]
@@ -395,12 +406,14 @@ for i, ticker in enumerate(acoes_config.keys()):
     )
 
     if price > 0 and (lpa > 0 or vpa > 0 or div_pagos > 0):
-        t_bazin = (div_pagos / yield_alvo_br) if (yield_alvo_br > 0 and div_pagos > 0) else 0
+        t_bazin = (div_pagos / yield_alvo_br) if (tipo_ativo == "dividendo" and yield_alvo_br > 0 and div_pagos > 0) else 0
         t_graham = math.sqrt(max(0, 22.5 * lpa * vpa)) if (lpa > 0 and vpa > 0) else 0
 
         peso_b = 0.8 if ticker in ["PSSA3.SA", "CPLE3.SA", "AXIA3.SA"] else 0.5
 
-        if t_bazin > 0 and t_graham > 0:
+        if tipo_ativo == "growth":
+            teto = t_graham
+        elif t_bazin > 0 and t_graham > 0:
             teto = (t_bazin * peso_b) + (t_graham * (1 - peso_b))
         elif t_bazin > 0:
             teto = t_bazin
@@ -426,9 +439,25 @@ for i, ticker in enumerate(acoes_config.keys()):
         pvp = price / vpa if vpa > 0 else 0
 
         sub_label = f"{ticker} • NYSE" if moeda == "USD" else ticker
+        bazin_display = (
+            '<span style="color:#64748b; font-style:italic;">N/A (Growth)</span>'
+            if tipo_ativo == "growth"
+            else f'<b style="color:#0f172a;">{formatar_moeda(t_bazin, moeda)}</b>'
+        )
+        graham_display = (
+            f'<b style="color:#0f172a;">{formatar_moeda(t_graham, moeda)}</b>'
+            if t_graham > 0
+            else '<span style="color:#64748b;">N/D</span>'
+        )
+        teto_display = (
+            f'<b style="color:#1e3a8a;">{formatar_moeda(teto, moeda)}</b>'
+            if teto > 0
+            else '<span style="color:#64748b;">N/D</span>'
+        )
+
         ey_label = "Earnings Yield (USD)" if moeda == "USD" else "IPCA +"
         spread_line = (
-            '<div style="color: #475569 !important; font-size: 9px; font-weight: 600; margin-top: 1px;">Cotação em dólar (NYSE)</div>'
+            '<div style="color: #475569 !important; font-size: 9px; font-weight: 600; margin-top: 1px;">Ativo Growth • Cotação NYSE</div>'
             if moeda == "USD"
             else f'<div style="color: {cor_spread} !important; font-size: 9px; font-weight: 600; margin-top: 1px;">{sinal_spread}{spread_ntnb:.2f}% vs NTN-B</div>'
         )
@@ -442,9 +471,9 @@ for i, ticker in enumerate(acoes_config.keys()):
 </div>
 <div>
 <div class="box-valuation">
-<span style="color:#1e293b;">Bazin: <b style="color:#0f172a;">{formatar_moeda(t_bazin, moeda)}</b></span><br>
-<span style="color:#1e293b;">Graham: <b style="color:#0f172a;">{formatar_moeda(t_graham, moeda)}</b></span><br>
-<span style="color:#1e293b;">Teto: <b style="color:#1e3a8a;">{formatar_moeda(teto, moeda)}</b></span>
+<span style="color:#1e293b;">Bazin: {bazin_display}</span><br>
+<span style="color:#1e293b;">Graham: {graham_display}</span><br>
+<span style="color:#1e293b;">Teto: {teto_display}</span>
 </div>
 <div class="box-base">
 <div style="font-weight:700; color:#334155 !important; margin-bottom:2px; border-bottom:1px solid #e2e8f0; padding-bottom:1px;">📋 Métricas Base</div>
