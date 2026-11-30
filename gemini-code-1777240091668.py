@@ -2,13 +2,33 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import math
+import base64
+import mimetypes
+import os
 
-# 1. Configurações da Página (apontando para Icone/ dentro de Equity-Dash)
-BASE_RAW_URL = "https://raw.githubusercontent.com/fernandoagplugin/Equity-Dash/main"
+# Helper para converter imagens locais em Data URI Base64 para usar em <img src="...">
+@st.cache_data(show_spinner=False)
+def carregar_imagem_base64(caminho_relativo):
+    if not caminho_relativo or not os.path.exists(caminho_relativo):
+        return ""
+    mime_type, _ = mimetypes.guess_type(caminho_relativo)
+    if not mime_type:
+        ext = os.path.splitext(caminho_relativo)[1].lower()
+        mime_type = "image/jpeg" if ext in [".jpg", ".jpeg"] else "image/png"
+    with open(caminho_relativo, "rb") as f:
+        encoded = base64.b64encode(f.read()).decode("utf-8")
+    return f"data:{mime_type};base64,{encoded}"
+
+# 1. Configurações da Página (caminhos dentro do repositório Equity-Dash)
 LOGO_SIDEBAR = "Icone/EquityDash Logo.png"
-LOGO_HEADER = f"{BASE_RAW_URL}/Icone/EquityDash%20Horizontal.png"
+LOGO_HEADER_PATH = "Icone/EquityDash Horizontal.png"
+LOGO_HEADER_B64 = carregar_imagem_base64(LOGO_HEADER_PATH)
 
-st.set_page_config(page_title="EquityDash Ultra v7.18", page_icon=LOGO_SIDEBAR, layout="wide")
+st.set_page_config(
+    page_title="EquityDash Ultra v7.18",
+    page_icon=LOGO_SIDEBAR if os.path.exists(LOGO_SIDEBAR) else "📈",
+    layout="wide"
+)
 
 # --- CSS Equilibrado e Profissional ---
 st.markdown(f"""
@@ -35,17 +55,25 @@ st.markdown(f"""
     </style>
     """, unsafe_allow_html=True)
 
-st.sidebar.image(LOGO_SIDEBAR, use_container_width=True)
-st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER}" class="header-logo"></div>', unsafe_allow_html=True)
+if os.path.exists(LOGO_SIDEBAR):
+    st.sidebar.image(LOGO_SIDEBAR, use_container_width=True)
 
-# 2. Ativos Configurados (nomes e extensões conforme a pasta LOGOS/ no Equity-Dash)
+if LOGO_HEADER_B64:
+    st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER_B64}" class="header-logo"></div>', unsafe_allow_html=True)
+else:
+    st.markdown('<div class="main-header"><h2 style="color:white; margin:0;">EquityDash</h2></div>', unsafe_allow_html=True)
+
+# 2. Ativos Configurados (logos na subpasta LOGOS/ dentro de Equity-Dash)
 acoes_config = {
-    'AXIA3.SA': {'cor': '#3bb54a', 'logo': f"{BASE_RAW_URL}/LOGOS/AXIA.jpeg"},
-    'CPLE3.SA': {'cor': '#2d3e50', 'logo': f"{BASE_RAW_URL}/LOGOS/COPEL.png"},
-    'CXSE3.SA': {'cor': '#005ca9', 'logo': f"{BASE_RAW_URL}/LOGOS/Caixa.png"},
-    'ITSA4.SA': {'cor': '#ec7000', 'logo': f"{BASE_RAW_URL}/LOGOS/Itausa.png"},
-    'PSSA3.SA': {'cor': '#0047bb', 'logo': f"{BASE_RAW_URL}/LOGOS/porto-seguro.png"},
+    'AXIA3.SA': {'cor': '#3bb54a', 'logo_path': "LOGOS/AXIA.jpeg"},
+    'CPLE3.SA': {'cor': '#2d3e50', 'logo_path': "LOGOS/COPEL.png"},
+    'CXSE3.SA': {'cor': '#005ca9', 'logo_path': "LOGOS/Caixa.png"},
+    'ITSA4.SA': {'cor': '#ec7000', 'logo_path': "LOGOS/Itausa.png"},
+    'PSSA3.SA': {'cor': '#0047bb', 'logo_path': "LOGOS/porto-seguro.png"},
 }
+
+for ticker, conf in acoes_config.items():
+    conf['logo_b64'] = carregar_imagem_base64(conf['logo_path'])
 
 # 3. Sidebar
 st.sidebar.title("⚙️ Parâmetros de Valuation")
@@ -120,6 +148,12 @@ for i, ticker in enumerate(acoes_config.keys()):
     lpa = dados['lpa']
     vpa = dados['vpa']
     div_pagos = dados['div_pagos']
+
+    logo_html = (
+        f'<img src="{conf["logo_b64"]}" style="max-width:80px; height:30px; margin:auto; object-fit:contain;">'
+        if conf.get("logo_b64")
+        else f'<div style="font-weight:700; font-size:12px; color:{conf["cor"]}; height:30px; display:flex; align-items:center; justify-content:center;">{ticker.replace(".SA", "")}</div>'
+    )
     
     if price > 0 and (lpa > 0 or vpa > 0 or div_pagos > 0):
         t_bazin = (div_pagos / yield_alvo_br) if (yield_alvo_br > 0 and div_pagos > 0) else 0
@@ -147,7 +181,7 @@ for i, ticker in enumerate(acoes_config.keys()):
         
         card_html = f"""<div class="card-equity">
 <div>
-<img src="{conf['logo']}" style="max-width:80px; height:30px; margin:auto; object-fit:contain;">
+{logo_html}
 <div class="label-text" style="margin-top:4px;">{ticker}</div>
 <div style="font-size:16px; font-weight:700;">R$ {price:.2f}</div>
 {badge_html}
@@ -178,7 +212,7 @@ Teto: <b style="color:#1e3a8a">R$ {teto:.2f}</b>
     else:
         card_html = f"""<div class="card-equity">
 <div>
-<img src="{conf['logo']}" style="max-width:80px; height:30px; margin:auto; object-fit:contain;">
+{logo_html}
 <div class="label-text" style="margin-top:4px;">{ticker}</div>
 <div style="font-size:16px; font-weight:700;">R$ {price:.2f}</div>
 <span class="badge-error">Sem Dados</span>
