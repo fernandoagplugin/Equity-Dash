@@ -3,9 +3,9 @@ import yfinance as yf
 import pandas as pd
 import math
 
-# 1. Configurações da Página
-LOGO_SIDEBAR = "https://raw.githubusercontent.com/fernandoagplugin/Icone/104a1e5931da579a81ef961da034476ec3b8e82e/EquityDash%20Logo.png"
-LOGO_HEADER = "https://raw.githubusercontent.com/fernandoagplugin/Icone/104a1e5931da579a81ef961da034476ec3b8e82e/EquityDash%20Horizontal.png"
+# 1. Configurações da Página (caminhos dentro do repositório Equity-Dash)
+LOGO_SIDEBAR = "Icone/EquityDash Logo.png"
+LOGO_HEADER_HTML = "Icone/EquityDash%20Horizontal.png"
 
 st.set_page_config(page_title="EquityDash Ultra v7.18", page_icon=LOGO_SIDEBAR, layout="wide")
 
@@ -35,15 +35,15 @@ st.markdown(f"""
     """, unsafe_allow_html=True)
 
 st.sidebar.image(LOGO_SIDEBAR, use_container_width=True)
-st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER}" class="header-logo"></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER_HTML}" class="header-logo"></div>', unsafe_allow_html=True)
 
-# 2. Ativos Configurados
+# 2. Ativos Configurados (logos na subpasta LOGOS/ dentro de Equity-Dash)
 acoes_config = {
-    'AXIA3.SA': {'cor': '#3bb54a', 'logo': "https://raw.githubusercontent.com/fernandoagplugin/LOGOS/0261825cda3f92616b4c36e82cf5201588429c74/AXIA.png"},
-    'CPLE3.SA': {'cor': '#2d3e50', 'logo': "https://raw.githubusercontent.com/fernandoagplugin/LOGOS/0261825cda3f92616b4c36e82cf5201588429c74/COPEL.png"},
-    'CXSE3.SA': {'cor': '#005ca9', 'logo': "https://raw.githubusercontent.com/fernandoagplugin/LOGOS/0261825cda3f92616b4c36e82cf5201588429c74/Caixa.png"},
-    'ITSA4.SA': {'cor': '#ec7000', 'logo': "https://raw.githubusercontent.com/fernandoagplugin/LOGOS/0261825cda3f92616b4c36e82cf5201588429c74/Itausa.png"},
-    'PSSA3.SA': {'cor': '#0047bb', 'logo': "https://raw.githubusercontent.com/fernandoagplugin/LOGOS/main/porto-seguro.png"}, 
+    'AXIA3.SA': {'cor': '#3bb54a', 'logo': "LOGOS/AXIA.png"},
+    'CPLE3.SA': {'cor': '#2d3e50', 'logo': "LOGOS/COPEL.png"},
+    'CXSE3.SA': {'cor': '#005ca9', 'logo': "LOGOS/Caixa.png"},
+    'ITSA4.SA': {'cor': '#ec7000', 'logo': "LOGOS/Itausa.png"},
+    'PSSA3.SA': {'cor': '#0047bb', 'logo': "LOGOS/porto-seguro.png"}, 
 }
 
 # 3. Sidebar
