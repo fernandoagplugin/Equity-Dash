@@ -396,29 +396,35 @@ def get_live_data():
 
             pb = safe_float(info.get("priceToBook"), 0.0)
             raw_vpa = safe_float(info.get("bookValue"), 0.0)
-            if preco > 0 and 0.1 < pb < 25:
+            if preco > 0 and 0.1 < pb < 20:
                 vpa = preco / pb
             elif raw_vpa > 0:
-                if preco <= 0 or (0.1 <= (preco / raw_vpa) <= 25.0):
+                if preco <= 0 or (0.1 <= (preco / raw_vpa) <= 20.0):
                     vpa = raw_vpa
 
+            # Garante sanidade de VPA/LPA/Dividendos em ativos BR com dados instáveis no Yahoo
             if t == "AXIA3.SA":
-                if lpa == 0:
+                if lpa <= 0 or lpa > 50:
                     lpa = 3.97
-                if vpa == 0:
+                if vpa <= 0 or vpa > 150:
                     vpa = 41.92
-                if divs_12m == 0:
+                if divs_12m <= 0:
                     divs_12m = 2.80
             elif t == "PSSA3.SA":
-                if preco > 0 and (vpa <= 0 or vpa > preco * 3):
+                if lpa <= 0 or lpa > 50:
+                    raw_pe = safe_float(info.get("trailingPE") or info.get("forwardPE"), 0.0)
+                    if preco > 0 and 1.0 <= raw_pe <= 60.0:
+                        lpa = preco / raw_pe
+                if vpa <= 0 or vpa > 100 or (preco > 0 and vpa > preco * 2.5):
                     vpa = 22.50
 
         except Exception as e:
             print(f"Erro ao buscar {t}: {e}")
             if t == "AXIA3.SA":
                 lpa, vpa, divs_12m = 3.97, 41.92, 2.80
-            elif t == "PSSA3.SA" and preco > 0:
-                vpa = 22.50
+            elif t == "PSSA3.SA":
+                if vpa <= 0 or vpa > 100:
+                    vpa = 22.50
 
         results[t] = {
             "p": safe_float(preco, 0.0),
@@ -527,63 +533,4 @@ for i, ticker in enumerate(acoes_config.keys()):
         else:
             spread_line = (
                 f"<div style='color: {cor_spread} !important; font-size: 9px; font-weight: 600; margin-top: 1px;'>"
-                f"{sinal_spread}{spread_ntnb:.2f}% vs NTN-B</div>"
-            )
-
-        lpa_txt = formatar_moeda(lpa, moeda)
-        vpa_txt = formatar_moeda(vpa, moeda)
-        prov_txt = formatar_moeda(div_pagos, moeda)
-        preco_txt = formatar_moeda(price, moeda)
-
-        partes_card = [
-            "<div class='card-equity'>",
-            "<div>",
-            logo_html,
-            f"<div class='label-text' style='margin-top:4px;'>{sub_label}</div>",
-            f"<div class='stock-price'>{preco_txt}</div>",
-            badge_html,
-            "</div>",
-            "<div>",
-            "<div class='box-valuation'>",
-            f"<span style='color:#1e293b;'>{linha_modelo_1}</span><br>",
-            f"<span style='color:#1e293b;'>Graham: {graham_display}</span><br>",
-            f"<span style='color:#1e293b;'>Teto: {teto_display}</span>",
-            "</div>",
-            "<div class='box-base'>",
-            "<div style='font-weight:700; color:#334155 !important; margin-bottom:2px; border-bottom:1px solid #e2e8f0; padding-bottom:1px;'>📋 Métricas Base</div>",
-            "<div class='grid-base'>",
-            f"<div>LPA: <b style='color:#0f172a;'>{lpa_txt}</b></div>",
-            f"<div>VPA: <b style='color:#0f172a;'>{vpa_txt}</b></div>",
-            f"<div>Prov 12M: <b style='color:#0f172a;'>{prov_txt}</b></div>",
-            f"<div>P/L: <b style='color:#0f172a;'>{pl:.1f}x</b> | P/VP: <b style='color:#0f172a;'>{pvp:.2f}x</b></div>",
-            "</div>",
-            "</div>",
-            "<div class='box-ipca'>",
-            "<div style='color: #0369a1 !important; font-weight: 700; margin-bottom: 1px;'>📊 Retorno Implícito</div>",
-            f"<div style='font-size: 10.5px; font-weight: 700; color: #0f172a !important;'>{ey_label} {ey_real:.2f}%</div>",
-            spread_line,
-            "</div>",
-            "</div>",
-            "</div>",
-        ]
-        card_html = "".join(partes_card)
-    else:
-        preco_txt = formatar_moeda(price, moeda)
-        partes_card = [
-            "<div class='card-equity'>",
-            "<div>",
-            logo_html,
-            f"<div class='label-text' style='margin-top:4px;'>{ticker}</div>",
-            f"<div class='stock-price'>{preco_txt}</div>",
-            "<span class='badge-error'>Sem Dados</span>",
-            "</div>",
-            "<div>",
-            "<div class='box-base' style='color:#475569 !important;'>Aguardando dados...</div>",
-            "<div class='box-ipca' style='color:#475569 !important;'>Aguardando preço...</div>",
-            "</div>",
-            "</div>",
-        ]
-        card_html = "".join(partes_card)
-
-    with cols[i]:
-        st.markdown(card_html, unsafe_allow_html=True)
+                f"{
