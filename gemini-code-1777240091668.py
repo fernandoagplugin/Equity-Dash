@@ -23,10 +23,21 @@ def carregar_imagem_base64(rel_path: str) -> str:
     return f"data:{mime_type};base64,{encoded}"
 
 
+def safe_float(val, default: float = 0.0) -> float:
+    try:
+        if val is None or (isinstance(val, float) and math.isnan(val)):
+            return default
+        num = float(val)
+        return default if math.isnan(num) or math.isinf(num) else num
+    except Exception:
+        return default
+
+
 def formatar_moeda(valor: float, moeda: str) -> str:
+    val_limpo = safe_float(valor, 0.0)
     if moeda == "USD":
-        return f"US$ {valor:.2f}"
-    return f"R$ {valor:.2f}"
+        return f"US$ {val_limpo:.2f}"
+    return f"R$ {val_limpo:.2f}"
 
 
 def calcular_fcd_lpa(lpa_base: float, cresc_5a: float, ke: float, g_perp: float) -> float:
@@ -50,7 +61,7 @@ def calcular_fcd_lpa(lpa_base: float, cresc_5a: float, ke: float, g_perp: float)
     valor_terminal = lpa_ano_6 / (ke - g_perp)
     vp_terminal = valor_terminal / ((1 + ke) ** 5)
 
-    return valor_presente_fluxos + vp_terminal
+    return safe_float(valor_presente_fluxos + vp_terminal, 0.0)
 
 
 # 1. Configurações da Página
@@ -294,159 +305,4 @@ if not st.session_state.ed_splash_done:
             <div class="ed-initials-wrap">
                 <svg width="160" height="98" viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M18 16H74L70 30H34L30 43H62L58 57H26L21 72H59L55 86H4L18 16Z" fill="#FFFFFF"/>
-                    <path d="M84 16H118C142 16 156 30 152 51C148 72 129 86 105 86H71L84 16ZM95 30L86 72H105C121 72 133 63 136 51C138 39 130 30 114 30H95Z" fill="#FFFFFF"/>
-                    <rect x="95" y="56" width="6" height="10" rx="1" fill="#FFFFFF"/>
-                    <rect x="104" y="51" width="6" height="15" rx="1" fill="#FFFFFF"/>
-                    <rect x="113" y="45" width="6" height="21" rx="1" fill="#FFFFFF"/>
-                    <path d="M92 68C104 65 116 56 125 43M125 43H117M125 43V51" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </div>
-            <div class="ed-brand-name">EQUITY DASH</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    time.sleep(1.35)
-    splash_box.empty()
-    st.session_state.ed_splash_done = True
-    st.rerun()
-
-if LOGO_SIDEBAR_PATH.exists():
-    st.sidebar.image(str(LOGO_SIDEBAR_PATH), use_container_width=True)
-
-if LOGO_HEADER_B64:
-    st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER_B64}" class="header-logo"></div>', unsafe_allow_html=True)
-else:
-    st.markdown('<div class="main-header"><h2 style="color:white; margin:0;">EquityDash</h2></div>', unsafe_allow_html=True)
-
-# 2. Ativos Configurados
-acoes_config = {
-    "AXIA3.SA": {"cor": "#3bb54a", "logo_path": "LOGOS/AXIA.jpeg", "moeda": "BRL", "tipo": "dividendo"},
-    "CPLE3.SA": {"cor": "#2d3e50", "logo_path": "LOGOS/COPEL.png", "moeda": "BRL", "tipo": "dividendo"},
-    "ITSA4.SA": {"cor": "#ec7000", "logo_path": "LOGOS/Itausa.png", "moeda": "BRL", "tipo": "dividendo"},
-    "PSSA3.SA": {"cor": "#0047bb", "logo_path": "LOGOS/porto-seguro.png", "moeda": "BRL", "tipo": "dividendo"},
-    "NU": {"cor": "#820AD1", "logo_path": "LOGOS/NU.png", "moeda": "USD", "tipo": "growth"},
-}
-
-for ticker, conf in acoes_config.items():
-    conf["logo_b64"] = carregar_imagem_base64(conf["logo_path"])
-
-# 3. Sidebar
-st.sidebar.title("⚙️ Parâmetros BR (Bazin)")
-yield_valor_br = st.sidebar.select_slider(
-    "Yield Alvo BR %",
-    options=[round(x * 0.1, 1) for x in range(60, 125, 5)],
-    value=6.0,
-)
-yield_alvo_br = yield_valor_br / 100
-
-st.sidebar.markdown("---")
-st.sidebar.title("🇺🇸 Parâmetros FCD (NU)")
-cresc_fcd_pct = st.sidebar.slider("Crescimento LPA Inicial (% a.a.)", min_value=8.0, max_value=30.0, value=18.0, step=1.0)
-ke_fcd_pct = st.sidebar.slider("Taxa de Desconto USD (% a.a.)", min_value=8.0, max_value=16.0, value=11.5, step=0.5)
-g_perp_pct = st.sidebar.slider("Perpetuidade USD (% a.a.)", min_value=2.0, max_value=5.0, value=3.5, step=0.5)
-
-st.sidebar.markdown("---")
-st.sidebar.title("🏛️ Renda Fixa (Benchmark)")
-taxa_ntnb = st.sidebar.number_input("Tesouro IPCA+ 10 Anos (%)", min_value=0.0, max_value=15.0, value=6.20, step=0.1)
-
-
-# 4. Engine de Dados Inteligente com Sanidade de Escala
-@st.cache_data(ttl=600)
-def get_live_data():
-    tickers = list(acoes_config.keys())
-    results = {}
-    um_ano_atras = pd.Timestamp.now(tz="UTC") - pd.DateOffset(years=1)
-
-    for t in tickers:
-        preco, lpa, vpa, divs_12m = 0.0, 0.0, 0.0, 0.0
-        try:
-            tk = yf.Ticker(t)
-
-            hist = tk.history(period="5d")
-            if not hist.empty:
-                preco = float(hist["Close"].iloc[-1])
-
-            divs = tk.dividends
-            if not divs.empty:
-                divs.index = pd.to_datetime(divs.index, utc=True)
-                divs_12m = float(divs[divs.index >= um_ano_atras].sum())
-
-            info = tk.info or {}
-
-            # 1) Deriva LPA prioritariamente pelo P/L quando plausível
-            pe = info.get("trailingPE") or info.get("forwardPE")
-            raw_lpa = info.get("trailingEps") or info.get("epsTrailingTwelveMonths") or info.get("forwardEps") or 0
-            if preco > 0 and pe and 0 < float(pe) < 150:
-                lpa = preco / float(pe)
-            elif raw_lpa and float(raw_lpa) > 0:
-                if preco <= 0 or (1.0 <= (preco / float(raw_lpa)) <= 150.0):
-                    lpa = float(raw_lpa)
-
-            # 2) Deriva VPA prioritariamente pelo P/VP quando plausível, com trava contra escala errada
-            pb = info.get("priceToBook")
-            raw_vpa = info.get("bookValue") or 0
-            if preco > 0 and pb and 0.1 < float(pb) < 25:
-                vpa = preco / float(pb)
-            elif raw_vpa and float(raw_vpa) > 0:
-                # Se raw_vpa for absurdamente maior que o preço (ex.: patrimônio total ou erro de escala), ignora
-                if preco <= 0 or (0.1 <= (preco / float(raw_vpa)) <= 25.0):
-                    vpa = float(raw_vpa)
-
-            # Fallbacks específicos para evitar distorção do Yahoo Finance em ativos BR
-            if t == "AXIA3.SA":
-                if lpa == 0:
-                    lpa = 3.97
-                if vpa == 0:
-                    vpa = 41.92
-                if divs_12m == 0:
-                    divs_12m = 2.80
-
-            elif t == "PSSA3.SA":
-                if preco > 0 and (vpa <= 0 or vpa > preco * 3):
-                    # VPA de referência coerente caso o Yahoo envie valor sem ajuste de escala
-                    vpa = 22.50
-
-        except Exception as e:
-            print(f"Erro ao buscar {t}: {e}")
-            if t == "AXIA3.SA":
-                lpa, vpa, divs_12m = 3.97, 41.92, 2.80
-            elif t == "PSSA3.SA" and preco > 0:
-                vpa = 22.50
-
-        results[t] = {"p": preco, "lpa": lpa, "vpa": vpa, "div_pagos": divs_12m}
-
-    return results
-
-
-market_data = get_live_data()
-
-# 5. Renderização em Colunas Limpas e Proporcionadas
-cols = st.columns(len(acoes_config))
-
-for i, ticker in enumerate(acoes_config.keys()):
-    conf = acoes_config[ticker]
-    dados = market_data[ticker]
-    moeda = conf.get("moeda", "BRL")
-    tipo_ativo = conf.get("tipo", "dividendo")
-
-    price = dados["p"]
-    lpa = dados["lpa"]
-    vpa = dados["vpa"]
-    div_pagos = dados["div_pagos"]
-
-    logo_html = (
-        f'<img src="{conf["logo_b64"]}" style="max-width:80px; height:30px; margin:auto; object-fit:contain;">'
-        if conf.get("logo_b64")
-        else f'<div style="font-weight:700; font-size:12px; color:{conf["cor"]}; height:30px; display:flex; align-items:center; justify-content:center;">{ticker.replace(".SA", "")}</div>'
-    )
-
-    if price > 0 and (lpa > 0 or vpa > 0 or div_pagos > 0):
-        t_graham = math.sqrt(max(0, 22.5 * lpa * vpa)) if (lpa > 0 and vpa > 0) else 0
-
-        if tipo_ativo == "growth":
-            t_fcd = calcular_fcd_lpa(
-                lpa_base=lpa,
-                cresc_5a=cresc_fcd_pct / 100.0,
-                ke=ke_fcd_pct / 100.0,
-                g_perp=g_perp_pct / 100.0,
+                    <path d="M84 16H118C142 16 156 30 152 51C148 72 129 86 105 86H71L84 16ZM95 30L86 72H105C121 72 133 63 136 51C138 39 130 30 114 30H9
