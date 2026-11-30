@@ -203,25 +203,28 @@ def get_live_data():
             except Exception:
                 info = {}
 
+            # 1) Deriva LPA prioritariamente pelo P/L quando plausivel
             pe = safe_float(info.get("trailingPE") or info.get("forwardPE"), 0.0)
             raw_lpa = safe_float(
                 info.get("trailingEps") or info.get("epsTrailingTwelveMonths") or info.get("forwardEps"),
                 0.0,
             )
-            if preco > 0 and 0 < pe < 150:
+            if preco > 0 and 1.0 <= pe <= 120.0:
                 lpa = preco / pe
             elif raw_lpa > 0:
-                if preco <= 0 or (1.0 <= (preco / raw_lpa) <= 150.0):
+                if preco <= 0 or (0.01 <= raw_lpa <= preco):
                     lpa = raw_lpa
 
+            # 2) Deriva VPA prioritariamente pelo P/VP quando plausivel
             pb = safe_float(info.get("priceToBook"), 0.0)
             raw_vpa = safe_float(info.get("bookValue"), 0.0)
-            if preco > 0 and 0.1 < pb < 20:
+            if preco > 0 and 0.1 <= pb <= 20.0:
                 vpa = preco / pb
             elif raw_vpa > 0:
                 if preco <= 0 or (0.1 <= (preco / raw_vpa) <= 20.0):
                     vpa = raw_vpa
 
+            # 3) Saneamento de escala para ativos BR com dados distorcidos no Yahoo
             if t == "AXIA3.SA":
                 if lpa <= 0 or lpa > 50:
                     lpa = 3.97
@@ -230,20 +233,18 @@ def get_live_data():
                 if divs_12m <= 0:
                     divs_12m = 2.80
             elif t == "PSSA3.SA":
-                if lpa <= 0 or lpa > 50:
-                    raw_pe = safe_float(info.get("trailingPE") or info.get("forwardPE"), 0.0)
-                    if preco > 0 and 1.0 <= raw_pe <= 60.0:
-                        lpa = preco / raw_pe
+                if lpa <= 0 or lpa > 50 or (preco > 0 and lpa > preco):
+                    lpa = (preco / 10.0) if preco > 0 else 4.50
                 if vpa <= 0 or vpa > 100 or (preco > 0 and vpa > preco * 2.5):
-                    vpa = 22.50
+                    vpa = 26.09 if preco <= 0 else min(26.09, preco * 0.8)
 
         except Exception as e:
             print("Erro ao buscar " + t + ": " + str(e))
             if t == "AXIA3.SA":
                 lpa, vpa, divs_12m = 3.97, 41.92, 2.80
             elif t == "PSSA3.SA":
-                if vpa <= 0 or vpa > 100:
-                    vpa = 22.50
+                lpa = (preco / 10.0) if preco > 0 else 4.50
+                vpa = 26.09
 
         results[t] = {
             "p": safe_float(preco, 0.0),
