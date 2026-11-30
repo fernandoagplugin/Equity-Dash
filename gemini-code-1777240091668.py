@@ -3,9 +3,10 @@ import yfinance as yf
 import pandas as pd
 import math
 
-# 1. Configurações da Página (caminhos dentro do repositório Equity-Dash)
+# 1. Configurações da Página (apontando para Icone/ dentro de Equity-Dash)
+BASE_RAW_URL = "https://raw.githubusercontent.com/fernandoagplugin/Equity-Dash/main"
 LOGO_SIDEBAR = "Icone/EquityDash Logo.png"
-LOGO_HEADER_HTML = "Icone/EquityDash%20Horizontal.png"
+LOGO_HEADER = f"{BASE_RAW_URL}/Icone/EquityDash%20Horizontal.png"
 
 st.set_page_config(page_title="EquityDash Ultra v7.18", page_icon=LOGO_SIDEBAR, layout="wide")
 
@@ -35,15 +36,15 @@ st.markdown(f"""
     """, unsafe_allow_html=True)
 
 st.sidebar.image(LOGO_SIDEBAR, use_container_width=True)
-st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER_HTML}" class="header-logo"></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER}" class="header-logo"></div>', unsafe_allow_html=True)
 
-# 2. Ativos Configurados (logos na subpasta LOGOS/ dentro de Equity-Dash)
+# 2. Ativos Configurados (nomes e extensões conforme a pasta LOGOS/ no Equity-Dash)
 acoes_config = {
-    'AXIA3.SA': {'cor': '#3bb54a', 'logo': "LOGOS/AXIA.png"},
-    'CPLE3.SA': {'cor': '#2d3e50', 'logo': "LOGOS/COPEL.png"},
-    'CXSE3.SA': {'cor': '#005ca9', 'logo': "LOGOS/Caixa.png"},
-    'ITSA4.SA': {'cor': '#ec7000', 'logo': "LOGOS/Itausa.png"},
-    'PSSA3.SA': {'cor': '#0047bb', 'logo': "LOGOS/porto-seguro.png"}, 
+    'AXIA3.SA': {'cor': '#3bb54a', 'logo': f"{BASE_RAW_URL}/LOGOS/AXIA.jpeg"},
+    'CPLE3.SA': {'cor': '#2d3e50', 'logo': f"{BASE_RAW_URL}/LOGOS/COPEL.png"},
+    'CXSE3.SA': {'cor': '#005ca9', 'logo': f"{BASE_RAW_URL}/LOGOS/Caixa.png"},
+    'ITSA4.SA': {'cor': '#ec7000', 'logo': f"{BASE_RAW_URL}/LOGOS/Itausa.png"},
+    'PSSA3.SA': {'cor': '#0047bb', 'logo': f"{BASE_RAW_URL}/LOGOS/porto-seguro.png"},
 }
 
 # 3. Sidebar
