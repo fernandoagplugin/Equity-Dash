@@ -235,4 +235,4 @@ Teto: <b style="color:#1e3a8a">R$ {teto:.2f}</b>
 </div>"""
 
     with cols[i]:
-        st.markdown(card_html, unsafe_allow_html=
+        st.markdown(card_html, unsafe_allow_html=True)
