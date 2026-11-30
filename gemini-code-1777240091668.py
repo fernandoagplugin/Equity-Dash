@@ -20,7 +20,7 @@ def carregar_imagem_base64(rel_path: str) -> str:
         ext = caminho.suffix.lower()
         mime_type = "image/jpeg" if ext in [".jpg", ".jpeg"] else "image/png"
     encoded = base64.b64encode(caminho.read_bytes()).decode("utf-8")
-    return "data:" + mime_type + ";base64," + encoded
+    return f"data:{mime_type};base64,{encoded}"
 
 
 def safe_float(val, default: float = 0.0) -> float:
@@ -74,54 +74,240 @@ st.set_page_config(
 if "ed_splash_done" not in st.session_state:
     st.session_state.ed_splash_done = False
 
-CSS_APP = (
-    "<style>"
-    "@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');"
-    ":root { color-scheme: light; }"
-    "html, body, [class*='css'] { font-family: 'Inter', sans-serif; background-color: #f8f9fa; color: #0f172a; }"
-    ".ed-splash-screen { position: fixed; inset: 0; z-index: 999999; background: linear-gradient(160deg, #20B2AA 0%, #00897B 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }"
-    "@keyframes edInitialsIn { 0% { opacity: 0; transform: translateY(20px) scale(0.84) skewX(-8deg); } 70% { opacity: 1; transform: translateY(-3px) scale(1.04) skewX(-8deg); } 100% { opacity: 1; transform: translateY(0px) scale(1) skewX(-8deg); } }"
-    "@keyframes edBrandNameIn { 0%, 45% { opacity: 0; transform: translateY(14px) skewX(-6deg); } 100% { opacity: 1; transform: translateY(0px) skewX(-6deg); } }"
-    ".ed-initials-wrap { display: flex; align-items: center; justify-content: center; animation: edInitialsIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }"
-    ".ed-brand-name { margin-top: 10px; color: #FFFFFF !important; font-size: 1.8rem; font-weight: 900; font-style: italic; letter-spacing: 1.5px; text-transform: uppercase; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.16); animation: edBrandNameIn 1.4s ease-out forwards; }"
-    "@media (prefers-reduced-motion: reduce) { .ed-initials-wrap, .ed-brand-name { animation: none !important; opacity: 1 !important; transform: none !important; } }"
-    ".main-header { background-color: #20B2AA; padding: 15px; border-radius: 12px; text-align: center; margin-bottom: 20px; }"
-    ".header-logo { width: 100%; max-width: 450px; height: auto; display: block; margin: 0 auto; }"
-    ".card-equity { background-color: #ffffff !important; color: #0f172a !important; padding: 12px; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 4px 10px rgba(0,0,0,0.03); text-align: center; display: flex; flex-direction: column; justify-content: space-between; height: 390px; }"
-    ".card-equity, .card-equity div, .card-equity span, .card-equity b, .card-equity strong { opacity: 1 !important; }"
-    ".stock-price { color: #0f172a !important; font-size: 16px; font-weight: 700; }"
-    ".badge-buy { background-color: #dcfce7 !important; color: #15803d !important; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }"
-    ".badge-wait { background-color: #fef3c7 !important; color: #92400e !important; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }"
-    ".badge-error { background-color: #fee2e2 !important; color: #991b1b !important; padding: 3px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; display: inline-block; margin-top: 3px; }"
-    ".label-text { color: #475569 !important; font-size: 9px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }"
-    ".box-valuation { margin-top: 4px; text-align: left; background-color: #f8fafc !important; color: #1e293b !important; padding: 4px 6px; border-radius: 6px; font-size: 10px; border: 1px solid #e2e8f0; }"
-    ".box-ipca { background-color: #f0f9ff !important; color: #0f172a !important; border-left: 3px solid #0284c7; padding: 5px 6px; border-radius: 6px; margin-top: 5px; font-size: 10px; text-align: left; }"
-    ".box-base { background-color: #f8fafc !important; color: #1e293b !important; border: 1px solid #e2e8f0; padding: 5px 6px; border-radius: 6px; margin-top: 5px; font-size: 9.5px; text-align: left; }"
-    ".grid-base { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; color: #334155 !important; }"
-    ".grid-base div { color: #334155 !important; }"
-    "</style>"
-)
-st.markdown(CSS_APP, unsafe_allow_html=True)
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
 
-SPLASH_HTML = (
-    "<div class='ed-splash-screen'>"
-    "<div class='ed-initials-wrap'>"
-    "<svg width='160' height='98' viewBox='0 0 180 100' fill='none' xmlns='http://www.w3.org/2000/svg'>"
-    "<path d='M18 16H74L70 30H34L30 43H62L58 57H26L21 72H59L55 86H4L18 16Z' fill='#FFFFFF'/>"
-    "<path d='M84 16H118C142 16 156 30 152 51C148 72 129 86 105 86H71L84 16ZM95 30L86 72H105C121 72 133 63 136 51C138 39 130 30 114 30H95Z' fill='#FFFFFF'/>"
-    "<rect x='95' y='56' width='6' height='10' rx='1' fill='#FFFFFF'/>"
-    "<rect x='104' y='51' width='6' height='15' rx='1' fill='#FFFFFF'/>"
-    "<rect x='113' y='45' width='6' height='21' rx='1' fill='#FFFFFF'/>"
-    "<path d='M92 68C104 65 116 56 125 43M125 43H117M125 43V51' stroke='#FFFFFF' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/>"
-    "</svg>"
-    "</div>"
-    "<div class='ed-brand-name'>EQUITY DASH</div>"
-    "</div>"
+    :root {
+        color-scheme: light;
+    }
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', sans-serif;
+        background-color: #f8f9fa;
+        color: #0f172a;
+    }
+
+    .ed-splash-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 999999;
+        background: linear-gradient(160deg, #20B2AA 0%, #00897B 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 24px;
+    }
+
+    @keyframes edInitialsIn {
+        0% {
+            opacity: 0;
+            transform: translateY(20px) scale(0.84) skewX(-8deg);
+        }
+        70% {
+            opacity: 1;
+            transform: translateY(-3px) scale(1.04) skewX(-8deg);
+        }
+        100% {
+            opacity: 1;
+            transform: translateY(0px) scale(1) skewX(-8deg);
+        }
+    }
+
+    @keyframes edBrandNameIn {
+        0%, 45% {
+            opacity: 0;
+            transform: translateY(14px) skewX(-6deg);
+        }
+        100% {
+            opacity: 1;
+            transform: translateY(0px) skewX(-6deg);
+        }
+    }
+
+    .ed-initials-wrap {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        animation: edInitialsIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .ed-brand-name {
+        margin-top: 10px;
+        color: #FFFFFF !important;
+        font-size: 1.8rem;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+        animation: edBrandNameIn 1.4s ease-out forwards;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .ed-initials-wrap, .ed-brand-name {
+            animation: none !important;
+            opacity: 1 !important;
+            transform: none !important;
+        }
+    }
+
+    .main-header {
+        background-color: #20B2AA;
+        padding: 15px;
+        border-radius: 12px;
+        text-align: center;
+        margin-bottom: 20px;
+    }
+
+    .header-logo {
+        width: 100%;
+        max-width: 450px;
+        height: auto;
+        display: block;
+        margin: 0 auto;
+    }
+
+    .card-equity {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        padding: 12px;
+        border-radius: 16px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.03);
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 390px;
+    }
+
+    .card-equity,
+    .card-equity div,
+    .card-equity span,
+    .card-equity b,
+    .card-equity strong {
+        opacity: 1 !important;
+    }
+
+    .stock-price {
+        color: #0f172a !important;
+        font-size: 16px;
+        font-weight: 700;
+    }
+
+    .badge-buy {
+        background-color: #dcfce7 !important;
+        color: #15803d !important;
+        padding: 3px 8px;
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 10px;
+        display: inline-block;
+        margin-top: 3px;
+    }
+
+    .badge-wait {
+        background-color: #fef3c7 !important;
+        color: #92400e !important;
+        padding: 3px 8px;
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 10px;
+        display: inline-block;
+        margin-top: 3px;
+    }
+
+    .badge-error {
+        background-color: #fee2e2 !important;
+        color: #991b1b !important;
+        padding: 3px 8px;
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 10px;
+        display: inline-block;
+        margin-top: 3px;
+    }
+
+    .label-text {
+        color: #475569 !important;
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        font-weight: 700;
+    }
+
+    .box-valuation {
+        margin-top: 4px;
+        text-align: left;
+        background-color: #f8fafc !important;
+        color: #1e293b !important;
+        padding: 4px 6px;
+        border-radius: 6px;
+        font-size: 10px;
+        border: 1px solid #e2e8f0;
+    }
+
+    .box-ipca {
+        background-color: #f0f9ff !important;
+        color: #0f172a !important;
+        border-left: 3px solid #0284c7;
+        padding: 5px 6px;
+        border-radius: 6px;
+        margin-top: 5px;
+        font-size: 10px;
+        text-align: left;
+    }
+
+    .box-base {
+        background-color: #f8fafc !important;
+        color: #1e293b !important;
+        border: 1px solid #e2e8f0;
+        padding: 5px 6px;
+        border-radius: 6px;
+        margin-top: 5px;
+        font-size: 9.5px;
+        text-align: left;
+    }
+
+    .grid-base {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 3px;
+        color: #334155 !important;
+    }
+
+    .grid-base div {
+        color: #334155 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 if not st.session_state.ed_splash_done:
     splash_box = st.empty()
-    splash_box.markdown(SPLASH_HTML, unsafe_allow_html=True)
+    splash_box.markdown(
+        """
+        <div class="ed-splash-screen">
+            <div class="ed-initials-wrap">
+                <svg width="160" height="98" viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M18 16H74L70 30H34L30 43H62L58 57H26L21 72H59L55 86H4L18 16Z" fill="#FFFFFF"/>
+                    <path d="M84 16H118C142 16 156 30 152 51C148 72 129 86 105 86H71L84 16ZM95 30L86 72H105C121 72 133 63 136 51C138 39 130 30 114 30H95Z" fill="#FFFFFF"/>
+                    <rect x="95" y="56" width="6" height="10" rx="1" fill="#FFFFFF"/>
+                    <rect x="104" y="51" width="6" height="15" rx="1" fill="#FFFFFF"/>
+                    <rect x="113" y="45" width="6" height="21" rx="1" fill="#FFFFFF"/>
+                    <path d="M92 68C104 65 116 56 125 43M125 43H117M125 43V51" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <div class="ed-brand-name">EQUITY DASH</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     time.sleep(1.35)
     splash_box.empty()
     st.session_state.ed_splash_done = True
@@ -131,15 +317,9 @@ if LOGO_SIDEBAR_PATH.exists():
     st.sidebar.image(str(LOGO_SIDEBAR_PATH), use_container_width=True)
 
 if LOGO_HEADER_B64:
-    st.markdown(
-        "<div class='main-header'><img src='" + LOGO_HEADER_B64 + "' class='header-logo'></div>",
-        unsafe_allow_html=True,
-    )
+    st.markdown(f'<div class="main-header"><img src="{LOGO_HEADER_B64}" class="header-logo"></div>', unsafe_allow_html=True)
 else:
-    st.markdown(
-        "<div class='main-header'><h2 style='color:white; margin:0;'>EquityDash</h2></div>",
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="main-header"><h2 style="color:white; margin:0;">EquityDash</h2></div>', unsafe_allow_html=True)
 
 acoes_config = {
     "AXIA3.SA": {"cor": "#3bb54a", "logo_path": "LOGOS/AXIA.jpeg", "moeda": "BRL", "tipo": "dividendo"},
@@ -234,7 +414,7 @@ def get_live_data():
                     vpa = 22.50
 
         except Exception as e:
-            print("Erro ao buscar " + t + ": " + str(e))
+            print(f"Erro ao buscar {t}: {e}")
             if t == "AXIA3.SA":
                 lpa, vpa, divs_12m = 3.97, 41.92, 2.80
             elif t == "PSSA3.SA" and preco > 0:
@@ -265,14 +445,12 @@ for i, ticker in enumerate(acoes_config.keys()):
     div_pagos = safe_float(dados.get("div_pagos"), 0.0)
 
     if conf.get("logo_b64"):
-        logo_html = "<img src='" + conf["logo_b64"] + "' style='max-width:80px; height:30px; margin:auto; object-fit:contain;'>"
+        logo_html = f'<img src="{conf["logo_b64"]}" style="max-width:80px; height:30px; margin:auto; object-fit:contain;">'
     else:
         logo_html = (
-            "<div style='font-weight:700; font-size:12px; color:"
-            + conf["cor"]
-            + "; height:30px; display:flex; align-items:center; justify-content:center;'>"
-            + ticker.replace(".SA", "")
-            + "</div>"
+            f'<div style="font-weight:700; font-size:12px; color:{conf["cor"]}; '
+            f'height:30px; display:flex; align-items:center; justify-content:center;">'
+            f'{ticker.replace(".SA", "")}</div>'
         )
 
     if price > 0 and (lpa > 0 or vpa > 0 or div_pagos > 0):
@@ -292,10 +470,11 @@ for i, ticker in enumerate(acoes_config.keys()):
             else:
                 teto = t_graham
 
-            if t_fcd > 0:
-                linha_modelo_1 = "FCD: <b style='color:#0f172a;'>" + formatar_moeda(t_fcd, moeda) + "</b>"
-            else:
-                linha_modelo_1 = "FCD: <span style='color:#64748b;'>N/D</span>"
+            linha_modelo_1 = (
+                f"FCD: <b style='color:#0f172a;'>{formatar_moeda(t_fcd, moeda)}</b>"
+                if t_fcd > 0
+                else "FCD: <span style='color:#64748b;'>N/D</span>"
+            )
         else:
             t_bazin = (div_pagos / yield_alvo_br) if (yield_alvo_br > 0 and div_pagos > 0) else 0.0
             peso_b = 0.8 if ticker in ["PSSA3.SA", "CPLE3.SA", "AXIA3.SA"] else 0.5
@@ -309,7 +488,7 @@ for i, ticker in enumerate(acoes_config.keys()):
             else:
                 teto = 0.0
 
-            linha_modelo_1 = "Bazin: <b style='color:#0f172a;'>" + formatar_moeda(t_bazin, moeda) + "</b>"
+            linha_modelo_1 = f"Bazin: <b style='color:#0f172a;'>{formatar_moeda(t_bazin, moeda)}</b>"
 
         margem = ((teto - price) / teto) * 100.0 if teto > 0 else 0.0
         if teto <= 0:
@@ -329,12 +508,12 @@ for i, ticker in enumerate(acoes_config.keys()):
 
         sub_label = f"{ticker} • NYSE" if moeda == "USD" else ticker
         graham_display = (
-            "<b style='color:#0f172a;'>" + formatar_moeda(t_graham, moeda) + "</b>"
+            f"<b style='color:#0f172a;'>{formatar_moeda(t_graham, moeda)}</b>"
             if t_graham > 0
             else "<span style='color:#64748b;'>N/D</span>"
         )
         teto_display = (
-            "<b style='color:#1e3a8a;'>" + formatar_moeda(teto, moeda) + "</b>"
+            f"<b style='color:#1e3a8a;'>{formatar_moeda(teto, moeda)}</b>"
             if teto > 0
             else "<span style='color:#64748b;'>N/D</span>"
         )
@@ -351,24 +530,60 @@ for i, ticker in enumerate(acoes_config.keys()):
                 f"{sinal_spread}{spread_ntnb:.2f}% vs NTN-B</div>"
             )
 
-        card_html = (
-            "<div class='card-equity'>"
-            "<div>"
-            + logo_html
-            + f"<div class='label-text' style='margin-top:4px;'>{sub_label}</div>"
-            + f"<div class='stock-price'>{formatar_moeda(price, moeda)}</div>"
-            + badge_html
-            + "</div>"
-            + "<div>"
-            + "<div class='box-valuation'>"
-            + f"<span style='color:#1e293b;'>{linha_modelo_1}</span><br>"
-            + f"<span style='color:#1e293b;'>Graham: {graham_display}</span><br>"
-            + f"<span style='color:#1e293b;'>Teto: {teto_display}</span>"
-            + "</div>"
-            + "<div class='box-base'>"
-            + "<div style='font-weight:700; color:#334155 !important; margin-bottom:2px; border-bottom:1px solid #e2e8f0; padding-bottom:1px;'>📋 Métricas Base</div>"
-            + "<div class='grid-base'>"
-            + f"<div>LPA: <b style='color:#0f172a;'>{formatar_moeda(lpa, moeda)}</b></div>"
-            + f"<div>VPA: <b style='color:#0f172a;'>{formatar_moeda(vpa, moeda)}</b></div>"
-            + f"<div>Prov 12M: <b style='color:#0f172a;'>{formatar_moeda(div_pagos, moeda)}</b></div>"
-            + f"<div>P/L: <b style='color:#0f172a;'>{pl:.1f}x</b> | P/VP: <b style='color:#0f172a;'>
+        lpa_txt = formatar_moeda(lpa, moeda)
+        vpa_txt = formatar_moeda(vpa, moeda)
+        prov_txt = formatar_moeda(div_pagos, moeda)
+        preco_txt = formatar_moeda(price, moeda)
+
+        partes_card = [
+            "<div class='card-equity'>",
+            "<div>",
+            logo_html,
+            f"<div class='label-text' style='margin-top:4px;'>{sub_label}</div>",
+            f"<div class='stock-price'>{preco_txt}</div>",
+            badge_html,
+            "</div>",
+            "<div>",
+            "<div class='box-valuation'>",
+            f"<span style='color:#1e293b;'>{linha_modelo_1}</span><br>",
+            f"<span style='color:#1e293b;'>Graham: {graham_display}</span><br>",
+            f"<span style='color:#1e293b;'>Teto: {teto_display}</span>",
+            "</div>",
+            "<div class='box-base'>",
+            "<div style='font-weight:700; color:#334155 !important; margin-bottom:2px; border-bottom:1px solid #e2e8f0; padding-bottom:1px;'>📋 Métricas Base</div>",
+            "<div class='grid-base'>",
+            f"<div>LPA: <b style='color:#0f172a;'>{lpa_txt}</b></div>",
+            f"<div>VPA: <b style='color:#0f172a;'>{vpa_txt}</b></div>",
+            f"<div>Prov 12M: <b style='color:#0f172a;'>{prov_txt}</b></div>",
+            f"<div>P/L: <b style='color:#0f172a;'>{pl:.1f}x</b> | P/VP: <b style='color:#0f172a;'>{pvp:.2f}x</b></div>",
+            "</div>",
+            "</div>",
+            "<div class='box-ipca'>",
+            "<div style='color: #0369a1 !important; font-weight: 700; margin-bottom: 1px;'>📊 Retorno Implícito</div>",
+            f"<div style='font-size: 10.5px; font-weight: 700; color: #0f172a !important;'>{ey_label} {ey_real:.2f}%</div>",
+            spread_line,
+            "</div>",
+            "</div>",
+            "</div>",
+        ]
+        card_html = "".join(partes_card)
+    else:
+        preco_txt = formatar_moeda(price, moeda)
+        partes_card = [
+            "<div class='card-equity'>",
+            "<div>",
+            logo_html,
+            f"<div class='label-text' style='margin-top:4px;'>{ticker}</div>",
+            f"<div class='stock-price'>{preco_txt}</div>",
+            "<span class='badge-error'>Sem Dados</span>",
+            "</div>",
+            "<div>",
+            "<div class='box-base' style='color:#475569 !important;'>Aguardando dados...</div>",
+            "<div class='box-ipca' style='color:#475569 !important;'>Aguardando preço...</div>",
+            "</div>",
+            "</div>",
+        ]
+        card_html = "".join(partes_card)
+
+    with cols[i]:
+        st.markdown(card_html, unsafe_allow_html=True)
