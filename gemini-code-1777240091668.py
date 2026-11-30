@@ -326,28 +326,4 @@ for i, ticker in enumerate(acoes_config.keys()):
         graham_display = (
             f'<b style="color:#0f172a;">{formatar_moeda(t_graham, moeda)}</b>'
             if t_graham > 0
-            else '<span style="color:#64748b;">N/D</span>'
-        )
-        teto_display = (
-            f'<b style="color:#1e3a8a;">{formatar_moeda(teto, moeda)}</b>'
-            if teto > 0
-            else '<span style="color:#64748b;">N/D</span>'
-        )
-
-        ey_label = "Earnings Yield (USD)" if moeda == "USD" else "IPCA +"
-        spread_line = (
-            f'<div style="color: #475569 !important; font-size: 9px; font-weight: 600; margin-top: 1px;">FCD {cresc_fcd_pct:.0f}%→{g_perp_pct:.1f}% | Ke {ke_fcd_pct:.1f}%</div>'
-            if moeda == "USD"
-            else f'<div style="color: {cor_spread} !important; font-size: 9px; font-weight: 600; margin-top: 1px;">{sinal_spread}{spread_ntnb:.2f}% vs NTN-B</div>'
-        )
-
-        card_html = (
-            '<div class="card-equity">'
-            '<div>'
-            f'{logo_html}'
-            f'<div class="label-text" style="margin-top:4px;">{sub_label}</div>'
-            f'<div class="stock-price">{formatar_moeda(price, moeda)}</div>'
-            f'{badge_html}'
-            '</div>'
-            '<div>'
-            '<div class="box-valuation">'
+            else '<span
